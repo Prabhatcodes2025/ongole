@@ -5,7 +5,7 @@ type MediaWithVariants = {
 
 export function mediaVariantPath(
   media: MediaWithVariants,
-  variant: "display" | "thumbnail"
+  variant: "display" | "card" | "thumbnail"
 ) {
   if (
     media.variants &&

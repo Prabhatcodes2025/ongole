@@ -258,6 +258,7 @@ export async function POST(
         throw new PropertyImageError("Declared image type does not match decoded content.");
       }
       const processed = image.display.data;
+      const card = image.card.data;
       const thumbnail = image.thumbnail.data;
 
       const mediaId = crypto.randomUUID();
@@ -267,6 +268,9 @@ export async function POST(
 
       const thumbnailPath =
         `${auth.user.id}/${id}/${mediaId}-thumb.webp`;
+
+      const cardPath =
+        `${auth.user.id}/${id}/${mediaId}-card.webp`;
 
       // Upload display image.
       const { error: uploadError } = await supabase.storage
@@ -282,6 +286,22 @@ export async function POST(
       }
 
       storedPaths.push(path);
+
+      // Cards have a wider frame than galleries. Upload an independently
+      // cropped and watermarked variant so CSS never crops the watermark.
+      const { error: cardUploadError } = await supabase.storage
+        .from("property-media")
+        .upload(cardPath, card, {
+          contentType: "image/webp",
+          cacheControl: "31536000",
+          upsert: false,
+        });
+
+      if (cardUploadError) {
+        throw cardUploadError;
+      }
+
+      storedPaths.push(cardPath);
 
       // Upload thumbnail.
       const { error: thumbnailUploadError } = await supabase.storage
@@ -321,6 +341,13 @@ export async function POST(
               height: image.display.height,
               format: "webp",
               byte_size: image.display.byteSize,
+            },
+            card: {
+              path: cardPath,
+              width: image.card.width,
+              height: image.card.height,
+              format: "webp",
+              byte_size: image.card.byteSize,
             },
             thumbnail: {
               path: thumbnailPath,

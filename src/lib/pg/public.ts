@@ -20,7 +20,7 @@ function nested(value:unknown){return Array.isArray(value)?(value[0] as Row|unde
 function strings(value:unknown){return Array.isArray(value)?value.filter((item):item is string=>typeof item==="string"):[]}
 function nearbyItems(value:unknown){const places=value&&typeof value==="object"&&!Array.isArray(value)?value as Row:{};const labels:Record<string,string>={railway_station:"Railway Station",bank:"Bank",atm:"ATM",college:"College",hospital:"Hospital",bus_depot:"RTC Depot"};const result:{name:string;distance:number;unit:string}[]=[];for(const[key,raw]of Object.entries(places)){const items=key==="custom"&&Array.isArray(raw)?raw:[raw];for(const entry of items){if(!entry||typeof entry!=="object"||Array.isArray(entry))continue;const item=entry as Row,distance=Number(item.distance);if(Number.isFinite(distance))result.push({name:String(item.name||labels[key]||key.replaceAll("_"," ")),distance,unit:String(item.unit||"Meter")})}}return result.sort((a,b)=>a.distance-b.distance)}
 
-async function mapRows(rows:Row[],variant:"display"|"thumbnail"="thumbnail"):Promise<PublicPg[]>{
+async function mapRows(rows:Row[],variant:"display"|"card"|"thumbnail"="card"):Promise<PublicPg[]>{
   const service=createSupabaseServiceClient();if(!service)return[];
   const propertyIds=rows.map((row)=>String(row.property_id));
   const owners=[...new Set(rows.map((row)=>String(nested(row.properties)?.owner_id||"")).filter(Boolean))],now=new Date().toISOString();

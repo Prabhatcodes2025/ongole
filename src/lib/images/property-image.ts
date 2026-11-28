@@ -2,6 +2,7 @@ import sharp from "sharp";
 
 export const PROPERTY_IMAGE = {
   display: { width: 1200, height: 800, quality: 85 },
+  card: { width: 900, height: 450, quality: 82 },
   thumbnail: { width: 600, height: 400, quality: 80 },
   maxSourceBytes: 15 * 1024 * 1024,
   maxInputPixels: 40_000_000,
@@ -29,6 +30,7 @@ export type ProcessedPropertyImageVariant = {
 
 export type ProcessedPropertyImage = {
   display: ProcessedPropertyImageVariant;
+  card: ProcessedPropertyImageVariant;
   thumbnail: ProcessedPropertyImageVariant;
   source: {
     format: "jpeg" | "png" | "webp";
@@ -44,19 +46,19 @@ type VariantConfig = {
 };
 
 export function propertyWatermarkLayout(width: number, height: number) {
-  const margin = Math.max(10, Math.round(width * 0.02));
+  const margin = Math.max(10, Math.round(Math.min(width, height) * 0.025));
   const availableWidth = width - margin * 2;
-  const boxWidth = Math.min(availableWidth, Math.round(width * 0.68));
+  const boxWidth = Math.min(availableWidth, Math.round(width * 0.94));
   const boxHeight = Math.min(
     height - margin * 2,
-    Math.max(36, Math.round(height * 0.08))
+    Math.max(48, Math.round(height * 0.13))
   );
-  const horizontalPadding = Math.max(12, Math.round(boxWidth * 0.035));
+  const horizontalPadding = Math.max(14, Math.round(boxWidth * 0.025));
   const estimatedCharacterWidth = 0.58;
   const fontSize = Math.max(
     11,
     Math.min(
-      Math.floor(height * 0.035),
+      Math.floor(height * 0.06),
       Math.floor(
         (boxWidth - horizontalPadding * 2) /
           (PROPERTY_WATERMARK_TEXT.length * estimatedCharacterWidth)
@@ -65,7 +67,7 @@ export function propertyWatermarkLayout(width: number, height: number) {
   );
 
   return {
-    left: margin,
+    left: Math.round((width - boxWidth) / 2),
     top: height - margin - boxHeight,
     width: boxWidth,
     height: boxHeight,
@@ -151,13 +153,15 @@ export async function processPropertyImage(
     throw new PropertyImageError("Image content or dimensions are unsupported.");
   }
 
-  const [display, thumbnail] = await Promise.all([
+  const [display, card, thumbnail] = await Promise.all([
     renderVariant(source, PROPERTY_IMAGE.display),
+    renderVariant(source, PROPERTY_IMAGE.card),
     renderVariant(source, PROPERTY_IMAGE.thumbnail),
   ]);
 
   return {
     display,
+    card,
     thumbnail,
     source: {
       format: metadata.format as "jpeg" | "png" | "webp",

@@ -26,7 +26,7 @@ async function getPgPropertyIds() {
   return ids;
 }
 
-async function hydrateMedia(rows: Row[],variant:"display"|"thumbnail") {
+async function hydrateMedia(rows: Row[],variant:"display"|"card"|"thumbnail") {
   const service = createSupabaseServiceClient();
   const result=new Map<string,PropertyMedia[]>();
   if (!service||!rows.length) return result;
@@ -56,7 +56,7 @@ function mapRow(row: Row, media:PropertyMedia[]=[]): PublicProperty {
   };
 }
 
-async function mapRows(rows:Row[],variant:"display"|"thumbnail"="thumbnail"){const media=await hydrateMedia(rows,variant);return rows.map((row)=>mapRow(row,media.get(String(row.id))||[])).filter((property)=>propertyPublicRecordIsSafe(property.title,property.description||""))}
+async function mapRows(rows:Row[],variant:"display"|"card"|"thumbnail"="card"){const media=await hydrateMedia(rows,variant);return rows.map((row)=>mapRow(row,media.get(String(row.id))||[])).filter((property)=>propertyPublicRecordIsSafe(property.title,property.description||""))}
 
 function filterDemo(properties: PublicProperty[], filters: PropertyFilters) {
   const keyword = filters.keyword?.toLowerCase(); const location = filters.location?.toLowerCase();
