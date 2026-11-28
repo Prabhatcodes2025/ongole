@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { watermarkOutline } from "./watermark-outline";
 
 export const PROPERTY_IMAGE = {
   display: { width: 1200, height: 800, quality: 85 },
@@ -10,6 +11,8 @@ export const PROPERTY_IMAGE = {
 
 export const PROPERTY_WATERMARK_TEXT =
   "www.ongoleproperty.com , call : 7788998459";
+
+const outline = watermarkOutline(PROPERTY_WATERMARK_TEXT);
 
 const SUPPORTED_DECODED_FORMATS = new Set(["jpeg", "png", "webp"]);
 
@@ -49,37 +52,27 @@ export function propertyWatermarkLayout(width: number, height: number) {
   const margin = Math.max(10, Math.round(Math.min(width, height) * 0.025));
   const availableWidth = width - margin * 2;
   const boxWidth = Math.min(availableWidth, Math.round(width * 0.94));
-  const boxHeight = Math.min(
-    height - margin * 2,
-    Math.max(48, Math.round(height * 0.13))
-  );
-  const horizontalPadding = Math.max(14, Math.round(boxWidth * 0.025));
-  const estimatedCharacterWidth = 0.58;
-  const fontSize = Math.max(
-    11,
-    Math.min(
-      Math.floor(height * 0.06),
-      Math.floor(
-        (boxWidth - horizontalPadding * 2) /
-          (PROPERTY_WATERMARK_TEXT.length * estimatedCharacterWidth)
-      )
-    )
-  );
+  const horizontalPadding = Math.round(boxWidth * 0.08);
+  const scale = (boxWidth - 2 * horizontalPadding) / outline.width;
+  const verticalPadding = Math.ceil(2.5 * scale);
+  const boxHeight = Math.ceil(outline.height * scale) + 2 * verticalPadding;
 
   return {
     left: Math.round((width - boxWidth) / 2),
     top: height - margin - boxHeight,
     width: boxWidth,
     height: boxHeight,
-    fontSize,
+    scale,
   };
 }
 
-function watermarkSvg(width: number, height: number) {
+export function watermarkSvg(width: number, height: number) {
   const layout = propertyWatermarkLayout(width, height);
+  const left = (layout.width - outline.width * layout.scale) / 2;
+  const top = (layout.height - outline.height * layout.scale) / 2;
   const svg = `<svg width="${layout.width}" height="${layout.height}" xmlns="http://www.w3.org/2000/svg">
     <rect width="100%" height="100%" rx="8" fill="#111827" fill-opacity="0.68"/>
-    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" font-size="${layout.fontSize}" font-weight="700" fill="#ffffff">${PROPERTY_WATERMARK_TEXT}</text>
+    <g transform="translate(${left} ${top}) scale(${layout.scale})" fill="none" stroke="#fff" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${outline.paths}</g>
   </svg>`;
   return { input: Buffer.from(svg), ...layout };
 }

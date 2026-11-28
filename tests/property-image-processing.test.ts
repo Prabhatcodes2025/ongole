@@ -8,10 +8,25 @@ import {
   PROPERTY_IMAGE,
   PROPERTY_WATERMARK_TEXT,
   propertyWatermarkLayout,
+  watermarkSvg,
 } from "../src/lib/images/property-image";
 import { mediaVariantPath } from "../src/lib/images/media-variant";
 
 const artifacts = resolve("outputs/property-image-verification");
+
+test("all watermark variants use self-contained outlines in a compact panel", () => {
+  assert.equal(PROPERTY_WATERMARK_TEXT, "www.ongoleproperty.com , call : 7788998459");
+  const visibleCharacters = PROPERTY_WATERMARK_TEXT.replaceAll(" ", "").length;
+
+  for (const { width, height } of [PROPERTY_IMAGE.display, PROPERTY_IMAGE.card, PROPERTY_IMAGE.thumbnail]) {
+    const overlay = watermarkSvg(width, height);
+    const svg = overlay.input.toString();
+    assert.equal((svg.match(/<path\b/g) ?? []).length, visibleCharacters);
+    assert.doesNotMatch(svg, /<text\b|font-|href=|url\(/i);
+    assert.ok(overlay.height < Math.max(48, Math.round(height * 0.13)));
+    assert.ok(Math.abs(width - 2 * overlay.left - overlay.width) <= 1);
+  }
+});
 
 type Sample = {
   name: string;
