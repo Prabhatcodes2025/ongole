@@ -6,7 +6,7 @@ import {propertyPublicRecordIsSafe} from "@/src/lib/properties/validation";
 import {mediaVariantPath} from "@/src/lib/images/media-variant";
 import type { AreaUnit, PropertyFilters, PropertyListResult, PropertyMedia, PublicProperty } from "@/src/types/property";
 
-const SELECT = "id,reference_no,slug,title,description,transaction_type,price_inr,area_value,area_unit,locality_text,city_text,district_text,state_text,details,is_verified,is_featured,is_pinned,is_premium,contact_visibility,published_at,property_categories(name,slug),property_types(name,slug)";
+const SELECT = "id,reference_no,slug,title,description,transaction_type,price_inr,area_value,area_unit,locality_text,city_text,district_text,state_text,details:public_details,is_verified,is_featured,is_pinned,is_premium,contact_visibility,published_at,property_categories(name,slug),property_types(name,slug)";
 
 type Row = Record<string, unknown>;
 
@@ -76,8 +76,8 @@ export async function listPublicProperties(filters: PropertyFilters): Promise<Pr
   const pgPropertyIds=await getPgPropertyIds();if(!pgPropertyIds)return{properties:[],total:0,page:1,pageSize:filters.pageSize,source:"supabase",error:"Properties are temporarily unavailable."};
   const buildQuery=()=>{let query = supabase.from("properties").select(SELECT).in("status", ["published","expired"]).is("deleted_at", null);
   if (filters.purpose) query = filters.purpose==="rent"?query.in("transaction_type",["rent","lease"]):query.eq("transaction_type", filters.purpose);
-  if (filters.category) query = query.contains("details", { category: filters.category });
-  if (filters.type) query = query.contains("details", { property_type_slug: filters.type });
+  if (filters.category) query = query.contains("public_details", { category: filters.category });
+  if (filters.type) query = query.contains("public_details", { property_type_slug: filters.type });
   if (filters.location) query = query.or(`locality_text.ilike.%${filters.location.replace(/[%(),]/g, "")}%,city_text.ilike.%${filters.location.replace(/[%(),]/g, "")}%`);
   if (filters.district) query=query.ilike("district_text",`%${filters.district.replace(/[%(),]/g,"")}%`);
   if (filters.city) query=query.ilike("city_text",`%${filters.city.replace(/[%(),]/g,"")}%`);
@@ -87,16 +87,16 @@ export async function listPublicProperties(filters: PropertyFilters): Promise<Pr
   if (filters.maxPrice !== undefined) query = query.lte("price_inr", filters.maxPrice);
   if (filters.minArea !== undefined) query = query.gte("area_sq_ft", convertArea(filters.minArea,filters.areaUnit||"sq_ft","sq_ft"));
   if (filters.maxArea !== undefined) query = query.lte("area_sq_ft", convertArea(filters.maxArea,filters.areaUnit||"sq_ft","sq_ft"));
-  if (filters.bedrooms !== undefined) query = query.contains("details", { bedrooms: filters.bedrooms });
-  if (filters.bathrooms !== undefined) query = query.contains("details", { bathrooms: filters.bathrooms });
-  if (filters.facing) query = query.contains("details", { facing: filters.facing });
-  if (filters.furnishing) query = query.contains("details", { furnishing: filters.furnishing });
-  if (filters.ownership) query = query.contains("details", { ownership: filters.ownership });
+  if (filters.bedrooms !== undefined) query = query.contains("public_details", { bedrooms: filters.bedrooms });
+  if (filters.bathrooms !== undefined) query = query.contains("public_details", { bathrooms: filters.bathrooms });
+  if (filters.facing) query = query.contains("public_details", { facing: filters.facing });
+  if (filters.furnishing) query = query.contains("public_details", { furnishing: filters.furnishing });
+  if (filters.ownership) query = query.contains("public_details", { ownership: filters.ownership });
   if (filters.verifiedOnly) query=query.eq("is_verified",true);
   if (filters.featuredOnly) query=query.eq("is_featured",true);
   if (filters.newOnly) query=query.gte("published_at",new Date(Date.now()-30*24*60*60*1000).toISOString());
-  if (filters.availableOnly) query=query.or("details->>availability.eq.available,details->>availability.is.null");
-  if (filters.amenities?.length) query = query.contains("details", { amenities: filters.amenities });
+  if (filters.availableOnly) query=query.or("public_details->>availability.eq.available,public_details->>availability.is.null");
+  if (filters.amenities?.length) query = query.contains("public_details", { amenities: filters.amenities });
   const sortMap: Record<PropertyFilters["sort"], [string, boolean]> = { newest:["published_at",false], oldest:["published_at",true], "price-asc":["price_inr",true], "price-desc":["price_inr",false], "area-asc":["area_sq_ft",true], "area-desc":["area_sq_ft",false] };
   const [column, ascending] = sortMap[filters.sort];return query.order("is_pinned", { ascending:false }).order(column, { ascending, nullsFirst: false })};
   const rows:Row[]=[];for(let from=0;;from+=1000){const{data,error}=await buildQuery().range(from,from+999);if(error)return{properties:[],total:0,page:1,pageSize:filters.pageSize,source:"supabase",error:"Properties are temporarily unavailable."};const batch=(data||[])as Row[];rows.push(...batch);if(batch.length<1000)break}
@@ -126,7 +126,7 @@ export async function getPropertySeoOverride(propertyId:string){const service=cr
 
 export async function getPropertyRedirect(slug:string){const service=createSupabaseServiceClient();if(!service)return null;const oldPath=`/property/${slug.replace(/[^a-zA-Z0-9-]/g,"")}`;const{data}=await service.from("url_history").select("new_path,status_code").eq("entity_type","property").eq("old_path",oldPath).maybeSingle();return data?.new_path&&data.new_path!==oldPath?{path:String(data.new_path),status:Number(data.status_code)}:null}
 
-export async function getPublicPropertyContact(property: PublicProperty) {
+export async function getPublicPropertyContact(property: Pick<PublicProperty, "id" | "isDemo">) {
   if (property.isDemo) return null;
   const supabase=createPublicSupabaseClient(); if(!supabase)return null;
   const {data}=await supabase.rpc("get_property_contact",{target_property:property.id});

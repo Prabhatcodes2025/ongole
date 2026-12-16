@@ -39,7 +39,7 @@ export function PropertyMediaManager({items,endpointBase,query=""}:{items:Proper
   return <>
     {error&&<p className="form-message error" role="alert">{error}</p>}
     <ul className="media-manager">{media.map((image,index)=><li key={image.id}>
-      {image.url&&<Image src={image.url} width={150} height={100} alt={image.original_filename}/>}<div><strong>{image.original_filename}</strong><span>{image.is_cover?"Cover image":`Position ${index+1}`}</span></div>
+      {image.url?<Image src={image.url} width={150} height={100} alt={image.original_filename} unoptimized/>:<div className="image-placeholder" role="alert">Preview unavailable</div>}<div><strong>{image.original_filename}</strong><span>{image.is_cover?"Cover image":`Position ${index+1}`}</span></div>
       <div className="media-controls">
         {!image.is_cover&&<button type="button" disabled={Boolean(busy)} onClick={()=>mutate(image.id,"cover")}>Make cover</button>}
         <button type="button" disabled={Boolean(busy)||index===0} onClick={()=>mutate(image.id,"up")} aria-label={`Move ${image.original_filename} earlier`}>↑</button>

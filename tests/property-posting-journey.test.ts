@@ -58,7 +58,9 @@ test("media upload uses multipart POST without navigating to the POST-only API",
   assert.match(upload,/request\.headers\.get\("accept"\)\?\.includes\("application\/json"\)/);
   assert.match(upload,/redirectTo: `\$\{destination\.pathname\}\$\{destination\.search\}`/);
   assert.match(upload,/NextResponse\.redirect\(destination, 303\)/);
-  for(const result of ["uploaded","invalid","limit","failed"])assert.match(upload,new RegExp(`mediaResponse\\(request, id, "${result}"`));
+  for(const result of ["uploaded","invalid","limit"])assert.match(upload,new RegExp(`mediaResponse\\(request, id, "${result}"`));
+  for(const result of ["processing-failed","storage-failed","record-failed","failed"])assert.match(upload,new RegExp(`"${result}"`));
+  assert.match(upload,/mediaResponse\(request, id, result, 500, message\)/);
 });
 
 test("property photo selectors explain the two-photo batch guidance",async()=>{

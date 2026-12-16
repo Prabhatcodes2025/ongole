@@ -53,13 +53,21 @@ function dashboardUrl(
   );
 }
 
-type MediaResult = "uploaded" | "invalid" | "limit" | "failed";
+type MediaResult =
+  | "uploaded"
+  | "invalid"
+  | "limit"
+  | "processing-failed"
+  | "storage-failed"
+  | "record-failed"
+  | "failed";
 
 function mediaResponse(
   request: NextRequest,
   propertyId: string,
   result: MediaResult,
-  status = 200
+  status = 200,
+  error?: string
 ) {
   const destination = dashboardUrl(request, propertyId, result);
   if (request.headers.get("accept")?.includes("application/json")) {
@@ -67,6 +75,7 @@ function mediaResponse(
       {
         propertyId,
         result,
+        ...(error ? { error } : {}),
         redirectTo: `${destination.pathname}${destination.search}`,
       },
       { status }
@@ -249,9 +258,11 @@ export async function POST(
 
   const storedPaths: string[] = [];
   const storedIds: string[] = [];
+  let stage: "processing" | "storage" | "record" = "processing";
 
   try {
     for (const [index, file] of files.entries()) {
+      stage = "processing";
       const source = Buffer.from(await file.arrayBuffer());
       const image = await processPropertyImage(source);
       if (image.source.format !== FORMAT_BY_MIME[file.type as keyof typeof FORMAT_BY_MIME]) {
@@ -273,6 +284,7 @@ export async function POST(
         `${auth.user.id}/${id}/${mediaId}-card.webp`;
 
       // Upload display image.
+      stage = "storage";
       const { error: uploadError } = await supabase.storage
         .from("property-media")
         .upload(path, processed, {
@@ -319,6 +331,7 @@ export async function POST(
       storedPaths.push(thumbnailPath);
 
       // Save image information.
+      stage = "record";
       const { error: recordError } = await supabase
         .from("property_media")
         .insert({
@@ -331,8 +344,7 @@ export async function POST(
           width: image.display.width,
           height: image.display.height,
           processing_status: "ready",
-          is_cover:
-            !isPg && (count ?? 0) === 0 && index === 0,
+          is_cover: (count ?? 0) === 0 && index === 0,
           sort_order: (count ?? 0) + index,
           variants: {
             display: {
@@ -397,8 +409,16 @@ export async function POST(
       error,
     });
 
-    return error instanceof PropertyImageError
-      ? mediaResponse(request, id, "invalid", 400)
-      : mediaResponse(request, id, "failed", 500);
+    if (error instanceof PropertyImageError) {
+      return mediaResponse(request, id, "processing-failed", 400, error.message);
+    }
+
+    const result = stage === "storage" ? "storage-failed" : stage === "record" ? "record-failed" : "failed";
+    const message = stage === "storage"
+      ? "The processed image could not be uploaded to storage. No partial upload was kept."
+      : stage === "record"
+        ? "The image was uploaded but its media record could not be saved. The upload was rolled back."
+        : "The image could not be processed or saved. No existing images were changed.";
+    return mediaResponse(request, id, result, 500, message);
   }
 }

@@ -26,6 +26,9 @@ const notices: Record<string, string> = {
   "room-removed": "Room type removed.",
   "room-updated": "Room details updated.",
   uploaded: "Image uploaded.",
+  "processing-failed": "The selected file could not be decoded or processed as a valid image.",
+  "storage-failed": "The processed image could not be uploaded. No partial upload was kept.",
+  "record-failed": "The image record could not be saved, so the upload was rolled back.",
   remove: "Image removed.",
   cover: "Cover image updated.",
   up: "Image moved earlier.",
@@ -190,7 +193,7 @@ export default async function ManagePgPage({
         {notice && (
           <p
             className={`form-message ${
-              query.notice === "consent-required" || ["failed","locked"].includes(query.media||"")
+              query.notice === "consent-required" || ["processing-failed","storage-failed","record-failed","failed","locked"].includes(query.media||"")
                 ? "error"
                 : "success"
             }`}

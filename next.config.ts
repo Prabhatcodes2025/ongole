@@ -18,7 +18,14 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  images: { remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }] },
+  // Vercel's hosted optimizer can return 402 when its quota is unavailable.
+  // Property media is already resized, compressed and converted to WebP by
+  // Sharp, so serve those immutable variants directly instead of introducing
+  // an optimizer dependency that can make every image disappear.
+  images: {
+    unoptimized: true,
+    remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
+  },
   turbopack: {
     root: process.cwd(),
   },
