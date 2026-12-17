@@ -49,7 +49,7 @@ test("media upload uses multipart POST without navigating to the POST-only API",
   const[workflow,detail,upload]=await Promise.all([
     read("../src/components/property-posting-workflow.tsx"),read("../app/dashboard/properties/[id]/page.tsx"),read("../app/api/properties/[id]/media/route.ts"),
   ]);
-  assert.match(workflow,/fetch\(`\/api\/properties\/\$\{propertyId\}\/media`,\{method:"POST",headers:\{accept:"application\/json"\},body,redirect:"error"\}\)/);
+  assert.match(workflow,/fetch\(`\/api\/properties\/\$\{propertyId\}\/media\$\{admin\?"\?returnTo=admin":""\}`,\{method:"POST",headers:\{accept:"application\/json"\},body,redirect:"error"\}\)/);
   assert.doesNotMatch(workflow,/upload\.url|window\.location\.assign\(`?\/api\/properties\/\$\{[^}]+\}\/media/);
   assert.match(detail,/<form className="media-upload" action=\{`\/api\/properties\/\$\{id\}\/media`\} method="post" encType="multipart\/form-data">/);
   assert.match(detail,/<button className="button secondary" type="submit">Upload Property Photos<\/button>/);

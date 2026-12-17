@@ -58,7 +58,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const exportHref = (format: string) => `/api/admin/reports/properties?format=${format}&${retained}`;
   const pages = Math.max(1, Math.ceil((count || 0) / size));
   return <main id="main" className="portal-page admin-portal"><div className="shell">
-    <div className="portal-title"><div><p className="eyebrow">Property operations</p><h1>All properties</h1><p>{count || 0} matching ordinary Sale/Rent properties. PG records are managed separately.</p></div></div>
+    <div className="portal-title"><div><p className="eyebrow">Property operations</p><h1>All properties</h1><p>{count || 0} matching ordinary Sale/Rent properties. PG records are managed separately.</p></div>{canManage&&<Link className="button" href="/admin/properties/new">Add Property</Link>}</div>
     <AdminNavigation />
     <nav className="admin-status-filters" aria-label="Property status filters">{quickStatuses.map(([value, label]) => <Link key={label} className={(params.status || "") === value ? "active" : ""} href={value ? `/admin/properties?status=${value}` : "/admin/properties"}>{label}</Link>)}</nav>
     <form className="admin-filters admin-filters-expanded">

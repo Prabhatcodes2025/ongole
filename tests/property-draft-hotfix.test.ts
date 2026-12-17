@@ -4,10 +4,13 @@ import {readFile} from "node:fs/promises";
 
 const read=(path:string)=>readFile(new URL(path,import.meta.url),"utf8");
 
-test("draft creation uses the authenticated user and ignores browser ownership",async()=>{
+test("draft creation trusts authenticated ownership unless properties.manage authorizes an active owner",async()=>{
   const route=await read("../app/api/properties/route.ts");
   assert.match(route,/supabase\.auth\.getUser\(\)/);
-  assert.match(route,/owner_id: auth\.user\.id/);
+  assert.match(route,/requestedOwner[^;]+auth\.user\.id/);
+  assert.match(route,/required_permission:"properties\.manage"/);
+  assert.match(route,/owner\.status!=="active"/);
+  assert.match(route,/owner_id: requestedOwner/);
   assert.doesNotMatch(route,/payload\.owner_id|data\.owner_id/);
   assert.match(route,/status: "draft"/);
 });

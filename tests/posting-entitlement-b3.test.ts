@@ -45,14 +45,15 @@ test("opening the form or saving normal and PG drafts does not consume permissio
 test("direct normal API draft and submit cannot bypass the server limit",async()=>{
   const[draft,submit,pgSubmit,duplicate,dashboard,pgDashboard,entry]=await Promise.all([read("../app/api/properties/route.ts"),read("../app/api/properties/[id]/submit/route.ts"),read("../app/api/pg/[id]/submit/route.ts"),read("../app/api/properties/[id]/route.ts"),read("../app/dashboard/properties/new/page.tsx"),read("../app/dashboard/pg/new/page.tsx"),read("../app/post-property/page.tsx")]);
   assert.match(draft,/supabase\.rpc\("check_property_posting_permission"\)/);
-  assert.match(draft,/if\(permissionError\|\|!permissionResult\?\.allowed\)return/);
+  assert.match(draft,/if\(permissionError\)return[\s\S]+status:503/);
+  assert.match(draft,/if\(!permissionResult\?\.allowed\)return[\s\S]+LISTING_LIMIT_REACHED/);
   assert.match(submit,/supabase\.rpc\("submit_property_for_review"/);
   assert.match(submit,/PROPERTY_POSTING_LIMIT_REACHED"\?POSTING_ENTITLEMENT_MESSAGE/);
   assert.match(pgSubmit,/PROPERTY_POSTING_LIMIT_REACHED"\?POSTING_ENTITLEMENT_MESSAGE/);
   assert.match(duplicate,/supabase\.rpc\("check_property_posting_permission"\)/);
   assert.match(dashboard,/check_property_posting_permission/);
-  assert.match(pgDashboard,/check_property_posting_permission/);
+  assert.match(pgDashboard,/check_pg_posting_permission/);
   assert.match(pgDashboard,/\{POSTING_ENTITLEMENT_MESSAGE\}/);
   assert.match(entry,/auth\.getUser\(\)/);
-  assert.equal(POSTING_ENTITLEMENT_MESSAGE,"You've used your free listing. To add another property, please contact our team at 7788998459 or admin@ongoleproperty.com — our admin will assist you.");
+  assert.equal(POSTING_ENTITLEMENT_MESSAGE,"Your account has reached its configured property posting limit. Contact the OngoleProperty.com team at 7788998459 or admin@ongoleproperty.com if you need another listing permission.");
 });
