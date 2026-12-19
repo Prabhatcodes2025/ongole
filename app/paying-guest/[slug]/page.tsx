@@ -11,6 +11,7 @@ import {PG_RENT_BASIS_LABELS} from "@/src/types/pg";
 
 const categoryLabels:Record<string,string>={mens:"Paying Guest for Men",womens:"Paying Guest for Women",co_living:"Co-Living"};
 export const revalidate=300;
+export const dynamicParams=true;
 export async function generateStaticParams(){return(await getPublicPgSlugs(100)).map(({slug})=>({slug}))}
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata>{const{slug}=await params;const pg=await getPublicPg(slug);if(!pg)return{};const description=`${pg.name}, ${categoryLabels[pg.category]} accommodation in ${pg.locality}, ${pg.city}. Monthly rent starts from ₹${pg.rent.toLocaleString("en-IN")}.`;const image=pg.media[0]?.url;return{title:`${pg.name} in ${pg.locality}`,description,alternates:{canonical:`/paying-guest/${pg.slug}`},openGraph:{title:pg.name,description,url:`/paying-guest/${pg.slug}`,type:"website",images:image?[{url:image,alt:pg.name}]:undefined},twitter:{card:"summary_large_image",title:pg.name,description,images:image?[image]:undefined}}}
 

@@ -1,3 +1,4 @@
+import {revalidatePublicListings} from "@/src/lib/properties/revalidate-public-listings";
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
 import {createSupabaseServerClient} from "@/src/lib/supabase/server";
@@ -14,6 +15,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
   const {data:pg}=await supabase.from("pg_listings").select("property_id").eq("id",id).maybeSingle();if(!pg)return NextResponse.json({error:"PG not found."},{status:404});
   const {error}=await supabase.rpc("review_property",{target_property:pg.property_id,review_action:parsed.data.action,review_reason:parsed.data.reason||null});
   if(error)return NextResponse.json({error:"The PG status could not be changed."},{status:409});
+  revalidatePublicListings("pg");
   if(parsed.data.action==="publish")after(async()=>{const service=createSupabaseServiceClient();if(service)await processPushQueue(service)});
   return NextResponse.redirect(new URL(`/admin/pg/${id}`,request.url),303);
 }

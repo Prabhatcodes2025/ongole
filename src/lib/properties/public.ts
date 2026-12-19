@@ -4,6 +4,7 @@ import { createPublicSupabaseClient } from "@/src/lib/supabase/public";
 import {createSupabaseServiceClient} from "@/src/lib/supabase/service";
 import {propertyPublicRecordIsSafe} from "@/src/lib/properties/validation";
 import {mediaVariantPath} from "@/src/lib/images/media-variant";
+import {logEvent} from "@/src/lib/observability/logger";
 import type { AreaUnit, PropertyFilters, PropertyListResult, PropertyMedia, PublicProperty } from "@/src/types/property";
 
 const SELECT = "id,reference_no,slug,title,description,transaction_type,price_inr,area_value,area_unit,locality_text,city_text,district_text,state_text,details:public_details,is_verified,is_featured,is_pinned,is_premium,contact_visibility,published_at,property_categories(name,slug),property_types(name,slug)";
@@ -109,11 +110,25 @@ export async function getFeaturedProperties(limit = 6) { return (await listPubli
 export async function getPublicProperty(slug: string) {
   const supabase = createPublicSupabaseClient();
   if (!supabase) return demoProperties.find((item) => item.slug === slug || item.reference.toLowerCase() === slug.toLowerCase()) || null;
-  const safeSlug=slug.replace(/[^a-zA-Z0-9-]/g,"");
-  if(!safeSlug)return null;
-  const pgPropertyIds=await getPgPropertyIds();if(!pgPropertyIds)return null;
-  const { data } = await supabase.from("properties").select(SELECT).in("status", ["published","expired"]).is("deleted_at", null).or(`slug.eq.${safeSlug},reference_no.eq.${safeSlug}`).maybeSingle();
-  return data&&!pgPropertyIds.has(String(data.id)) ? (await mapRows([data as Row],"display"))[0] : null;
+  if (!/^[a-zA-Z0-9_-]+$/.test(slug)) return null;
+  const eligible = () => supabase.from("properties").select(SELECT).in("status", ["published","expired"]).is("deleted_at", null);
+  let result = await eligible().eq("slug", slug).maybeSingle();
+  if (!result.error && !result.data) result = await eligible().eq("reference_no", slug).maybeSingle();
+  if (result.error) {
+    logEvent("error", "public.property_detail_query_failed", {code: result.error.code});
+    throw new Error("Property details are temporarily unavailable.");
+  }
+  if (!result.data) return null;
+
+  // Classify the matched public record before signing media for it.
+  const service = createSupabaseServiceClient();
+  const pg = await service?.from("pg_listings").select("id").eq("property_id", result.data.id).maybeSingle();
+  if (!pg || pg.error) {
+    logEvent("error", "public.property_detail_classification_failed", {code: pg?.error?.code});
+    throw new Error("Property details are temporarily unavailable.");
+  }
+  if (pg.data) return null;
+  return (await mapRows([result.data as Row], "display"))[0] || null;
 }
 
 export async function getSimilarProperties(property: PublicProperty, limit = 4) {

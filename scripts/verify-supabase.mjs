@@ -70,12 +70,28 @@ if (readyError || ready !== true) {
   failures.push("schema probe is unavailable or not ready");
 }
 
-const { error: publicError } = await client
+const { data: publicRows, error: publicError } = await client
   .from("properties")
-  .select("id,reference_no,title,status,locality_text,area_sq_ft")
+  .select("id,reference_no,slug,title,status,locality_text,area_sq_ft,public_details")
   .eq("status", "published")
+  .is("deleted_at", null)
   .limit(1);
-if (publicError) failures.push("safe published-property read failed");
+if (publicError?.code === "42703") {
+  failures.push("public property schema incomplete: verify migration 202612140001_protect_property_listing_contact.sql");
+} else if (publicError) {
+  failures.push("safe published-property read failed");
+} else if (publicRows?.[0]?.slug) {
+  const { data: detail, error } = await client.from("properties")
+    .select("id,public_details,property_categories(name,slug),property_types(name,slug)")
+    .in("status", ["published", "expired"])
+    .is("deleted_at", null)
+    .eq("slug", publicRows[0].slug)
+    .maybeSingle();
+  if (error || detail?.id !== publicRows[0].id) failures.push("published property detail lookup failed");
+  if (detail?.public_details && Object.hasOwn(detail.public_details, "contact")) {
+    failures.push("private listing contact found in public details");
+  }
+}
 
 for (const [name, query] of [
   [
@@ -84,6 +100,10 @@ for (const [name, query] of [
       .from("properties")
       .select("id,owner_id,latitude,longitude")
       .limit(1),
+  ],
+  [
+    "private listing details",
+    client.from("properties").select("details").limit(1),
   ],
   [
     "private media rows",

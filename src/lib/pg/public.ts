@@ -5,6 +5,7 @@ import {propertyPublicRecordIsSafe} from "@/src/lib/properties/validation";
 import {safeGoogleMapsUrl} from "@/src/lib/google-maps";
 import {normalizePgRentBasis,type PgRentBasis} from "@/src/types/pg";
 import {mediaVariantPath} from "@/src/lib/images/media-variant";
+import {logEvent} from "@/src/lib/observability/logger";
 
 type Row=Record<string,unknown>;
 export type PublicPg={
@@ -67,8 +68,12 @@ export async function listPublicPgs(filters:PgFilters){
 
 export async function getPublicPg(slug:string){
   const service=createSupabaseServiceClient();if(!service)return null;
-  const safe=slug.replace(/[^a-zA-Z0-9-]/g,"");if(!safe)return null;
-  const {data}=await service.from("pg_listings").select(SELECT).in("properties.status",["published","expired"]).is("properties.deleted_at",null).in("category",["mens","womens","co_living"]).eq("properties.slug",safe).maybeSingle();
+  if (!/^[a-zA-Z0-9_-]+$/.test(slug)) return null;
+  const {data,error}=await service.from("pg_listings").select(SELECT).in("properties.status",["published","expired"]).is("properties.deleted_at",null).in("category",["mens","womens","co_living"]).eq("properties.slug",slug).maybeSingle();
+  if (error) {
+    logEvent("error", "public.pg_detail_query_failed", {code: error.code});
+    throw new Error("PG details are temporarily unavailable.");
+  }
   return data?(await mapRows([data as unknown as Row],"display"))[0]||null:null;
 }
 
@@ -79,6 +84,6 @@ export async function getSimilarPgs(pg:PublicPg,limit=3){
 
 export async function getPublicPgSlugs(limit=1000){
   const service=createSupabaseServiceClient();if(!service)return[];
-  const {data}=await service.from("pg_listings").select("pg_name,properties!inner(slug,published_at,status,deleted_at,description)").in("properties.status",["published","expired"]).is("properties.deleted_at",null).limit(limit);
+  const {data}=await service.from("pg_listings").select("pg_name,properties!inner(slug,published_at,status,deleted_at,description)").in("properties.status",["published","expired"]).is("properties.deleted_at",null).in("category",["mens","womens","co_living"]).not("properties.slug","is",null).limit(limit);
   return(data||[]).filter((row)=>{const property=nested(row.properties);return property&&propertyPublicRecordIsSafe(String(row.pg_name||""),String(property.description||""))}).map((row)=>nested(row.properties)).filter(Boolean).map((property)=>({slug:String(property?.slug),publishedAt:property?.published_at as string|null}));
 }

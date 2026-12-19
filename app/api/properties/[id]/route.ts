@@ -1,6 +1,6 @@
 import { NextRequest,NextResponse } from "next/server";
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import {revalidatePublicListings} from "@/src/lib/properties/revalidate-public-listings";
 import { createSupabaseServerClient } from "@/src/lib/supabase/server";
 import { requestData } from "@/src/lib/request";
 import { youtubeVideoId } from "@/src/lib/youtube";
@@ -46,6 +46,6 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
   const before={title:property.title,description:property.description,transaction_type:property.transaction_type,category:existing.category,property_type:existing.property_type_slug,locality:property.locality_text,city:property.city_text,district:property.district_text,state:property.state_text,price:property.price_inr,area_value:property.area_value,area_unit:property.area_unit,details:auditSafeDetails(existing)},after={title:value.title,description:value.description,transaction_type:targetTransaction,category:targetCategory,property_type:targetType,locality:value.locality,city:value.city,district:value.district,state:value.state,price:value.price,area_value:value.areaValue,area_unit:value.areaUnit,details:auditSafeDetails(details)};
   const changedFields=Object.keys(after).filter(key=>JSON.stringify(before[key as keyof typeof before])!==JSON.stringify(after[key as keyof typeof after]));
   await supabase.rpc("record_audit_event",{event_action:isAdminEdit?"property.admin_update":"property.update",event_type:"property",event_reference:property.reference_no,event_old:{changed_fields:changedFields,values:before},event_new:{changed_fields:changedFields,values:after,...(isAdminEdit&&value.editReason?{reason:value.editReason}:{})}});
-  if (property.status === "published" || property.status === "expired") revalidatePath("/property/[slug]", "page");
+  if (property.status === "published" || property.status === "expired") revalidatePublicListings("property");
   return wantsJson?NextResponse.json({id,status:property.status}):NextResponse.redirect(new URL(isAdminEdit?`/admin/properties/${id}?notice=updated`:`/dashboard/properties/${id}?notice=updated`,request.url),303);
 }

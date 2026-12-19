@@ -1,3 +1,4 @@
+import {revalidatePublicListings} from "@/src/lib/properties/revalidate-public-listings";
 import {NextRequest,NextResponse} from "next/server";
 import {createSupabaseServerClient} from "@/src/lib/supabase/server";
 import {requestData} from "@/src/lib/request";
@@ -92,5 +93,6 @@ const consent = isAdmin
         channels: ["sms", "whatsapp", "email"]
       }
     : currentDetails.listing_communication_consent ?? null;  const{error:detailsError}=await supabase.from("pg_listings").update({details:{...currentDetails,landmark:parsed.data.landmark||null,facing:parsed.data.facing||null,lunch_box_available:parsed.data.lunch_box_available,nearby_places:nearby.nearby,rent_basis:parsed.data.rent_basis,google_maps_url:safeGoogleMapsUrl(parsed.data.google_maps_url),listing_communication_consent:consent}}).eq("id",id);if(detailsError)return NextResponse.json({error:"The PG details were saved but its additional details could not be updated."},{status:500});
+  if (isAdmin) revalidatePublicListings("pg");
   return NextResponse.redirect(new URL(isAdmin?`/admin/pg/${id}`:`/dashboard/pg/${id}?notice=updated`,request.url),303);
 }

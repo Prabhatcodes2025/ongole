@@ -1,3 +1,4 @@
+import {revalidatePublicListings} from "@/src/lib/properties/revalidate-public-listings";
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
 import {createSupabaseServerClient} from "@/src/lib/supabase/server";
@@ -11,5 +12,6 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
   const {data:pg}=await supabase.from("pg_listings").select("property_id").eq("id",id).maybeSingle();if(!pg)return NextResponse.json({error:"PG not found."},{status:404});
   const {error}=await supabase.rpc("admin_bulk_pg_action",{target_pgs:[id],bulk_action:parsed.data.action});
   if(error)return NextResponse.json({error:"The moderation action failed.",detail:error.message},{status:409});
+  revalidatePublicListings("pg");
   return NextResponse.redirect(new URL(`/admin/pg/${id}`,request.url),303);
 }

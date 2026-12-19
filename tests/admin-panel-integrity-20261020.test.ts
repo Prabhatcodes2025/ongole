@@ -56,7 +56,9 @@ test("Admin counts and ordinary public queries use the PG relationship, not JSON
   assert.ok((overview.match(/\.is\("pg_listings", null\)/g) || []).length >= 5, "all ordinary Admin counts must anti-join PG rows");
   assert.match(overview, /select\("id,pg_listings\(\)", \{ count: "exact", head: true \}\)/);
   assert.match(publicQueries, /from\("pg_listings"\)\.select\("property_id"\)/);
-  assert.ok((publicQueries.match(/pgPropertyIds\.has\(String\(/g) || []).length >= 3, "list, detail and sitemap results must exclude PG relationship IDs");
+  assert.ok((publicQueries.match(/pgPropertyIds\.has\(String\(/g) || []).length >= 2, "list and sitemap results must exclude PG relationship IDs");
+  assert.match(publicQueries, /from\("pg_listings"\)\.select\("id"\)\.eq\("property_id", result\.data\.id\)\.maybeSingle\(\)/);
+  assert.match(publicQueries, /if \(pg\.data\) return null/);
   assert.match(publicQueries, /if\(!pgPropertyIds\)return/);
   assert.doesNotMatch(publicQueries, /listing_kind/);
 });
