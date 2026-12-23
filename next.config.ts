@@ -19,14 +19,11 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingIncludes: {
-    "/api/properties/\\[id\\]/media": [
-      "./node_modules/heic-decode/**/*",
-      "./node_modules/libheif-js/**/*",
-      "./node_modules/.pnpm/heic-decode@*/node_modules/heic-decode/**/*",
-      "./node_modules/.pnpm/heic-decode@*/node_modules/libheif-js",
-      "./node_modules/.pnpm/libheif-js@*/node_modules/libheif-js/**/*",
-    ],
-  },
+  "/api/properties/\\[id\\]/media": [
+    "./node_modules/.pnpm/heic-decode@*/node_modules/heic-decode/**/*",
+    "./node_modules/.pnpm/libheif-js@*/node_modules/libheif-js/**/*",
+  ],
+},
   // Vercel's hosted optimizer can return 402 when its quota is unavailable.
   // Property media is already resized, compressed and converted to WebP by
   // Sharp, so serve those immutable variants directly instead of introducing
