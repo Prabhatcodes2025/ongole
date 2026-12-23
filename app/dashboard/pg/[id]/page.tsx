@@ -1,3 +1,4 @@
+import {PropertyPhotoUploadForm} from "@/src/components/property-photo-upload-form";
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -499,32 +500,7 @@ export default async function ManagePgPage({
               </div>
 
               {editable && (
-                <form
-                  className="media-upload"
-                  action={`/api/properties/${pg.property_id}/media?context=pg&pgId=${id}`}
-                  method="post"
-                  encType="multipart/form-data"
-                >
-                  <label>
-                    Upload up to 6 images
-                    <input
-                      required
-                      multiple
-                      type="file"
-                      name="image"
-                      accept="image/jpeg,image/png,image/webp"
-                    />
-                  </label>
-
-                  <p>
-                        Images are resized to 1200 × 800, converted to
-                        high-quality WebP, thumbnailed and watermarked.
-                  </p>
-
-                  <button className="button secondary">
-                    Process &amp; upload
-                  </button>
-                </form>
+                <PropertyPhotoUploadForm action={`/api/properties/${pg.property_id}/media?context=pg&pgId=${id}`} />
               )}
 
               {editable ? (

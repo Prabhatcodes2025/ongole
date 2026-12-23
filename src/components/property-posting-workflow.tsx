@@ -2,6 +2,7 @@
 
 import {FormEvent,useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
+import {uploadPropertyPhotos} from "@/src/lib/images/upload-property-photos";
 import {CaptchaWidget} from "@/src/components/captcha-widget";
 import {PropertyPostingFields} from "@/src/components/property-posting-fields";
 import type {PropertyCatalogData} from "@/src/config/property-catalog";
@@ -11,7 +12,6 @@ const MAX_AGE_MS=14*24*60*60*1000;
 const MEDIA_DB="ongoleproperty-guest-media",MEDIA_STORE="pending-property";
 type Values=Record<string,string>;
 type ApiFailure={error?:string;message?:string;fields?:Record<string,string|string[]>};
-type MediaUploadResponse={result?:string;redirectTo?:string;error?:string};
 type StoredDraft={version:number;savedAt:number;values:Values};
 
 function valuesFrom(form:HTMLFormElement){
@@ -29,14 +29,13 @@ async function readGuestMedia(){const db=await mediaDatabase();const files=await
 async function clearGuestMedia(){const db=await mediaDatabase();await new Promise<void>((resolve,reject)=>{const transaction=db.transaction(MEDIA_STORE,"readwrite");transaction.objectStore(MEDIA_STORE).delete("files");transaction.oncomplete=()=>resolve();transaction.onerror=()=>reject(transaction.error)});db.close()}
 async function uploadGuestMedia(propertyId:string,files:File[],fallback:string){
   if(!files.length)return{destination:fallback,completed:true};
-  const body=new FormData();for(const file of files)body.append("image",file);
-  const admin=fallback.startsWith(`/admin/properties/${propertyId}`);
-  const response=await fetch(`/api/properties/${propertyId}/media${admin?"?returnTo=admin":""}`,{method:"POST",headers:{accept:"application/json"},body,redirect:"error"}).catch(()=>null);
-  if(!response)return{destination:`/dashboard/properties/${propertyId}?media=failed`,completed:false};
-  const payload=await response.json().catch(()=>({})) as MediaUploadResponse;
-  const expectedPrefix=admin?`/admin/properties/${propertyId}`:`/dashboard/properties/${propertyId}`;
-  const destination=typeof payload.redirectTo==="string"&&(payload.redirectTo===expectedPrefix||payload.redirectTo.startsWith(`${expectedPrefix}?`))?payload.redirectTo:`${expectedPrefix}?media=${response.ok?"uploaded":"failed"}`;
-  return{destination,completed:response.ok&&payload.result==="uploaded"};
+  const admin = fallback.startsWith(`/admin/properties/${propertyId}`);
+  const upload = await uploadPropertyPhotos(`/api/properties/${propertyId}/media${admin ? "?returnTo=admin" : ""}`, files);
+  if (upload.uploaded && !upload.completed) await storeGuestMedia(files.slice(upload.uploaded)).catch(() => {});
+  const prefix = fallback.split("?")[0];
+  const destination = upload.completed && upload.destination?.startsWith(`${prefix}?`)
+    ? upload.destination : `${prefix}?media=failed`;
+  return { destination, completed: upload.completed };
 }
 
 export function PublicPropertyPostingForm({catalog,initialTransaction="sale",isAuthenticated=false}:{catalog:PropertyCatalogData;initialTransaction?:"sale"|"rent";isAuthenticated?:boolean}){
@@ -62,7 +61,7 @@ export function PublicPropertyPostingForm({catalog,initialTransaction="sale",isA
   }
   async function chooseMedia(event:React.ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files||[]);if(files.length>6||files.some(file=>file.size>15*1024*1024)){setMessage("Choose up to 6 JPG, PNG or WebP photos, each no larger than 15 MB.");event.target.value="";return}try{await storeGuestMedia(files);setMediaCount(files.length);setMessage(files.length?`${files.length} photo${files.length===1?"":"s"} saved in this browser until sign-in.`:"")}catch{setMessage("This browser cannot retain selected photos across sign-in. Your form is saved, but you may need to select photos again.")}}
   if(!defaults)return <p role="status">Preparing the property form…</p>;
-  return <form ref={formRef} className="submission-form property-posting-form" onInput={autosave} onChange={autosave} onSubmit={continuePosting} aria-busy={submitting}><PropertyPostingFields key={initialTransaction} catalog={catalog} defaults={defaults}/><input type="hidden" name="draftKey" value={defaults.draftKey||""}/><label className="wide guest-media-field">Property photos <span>(optional at this step)</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={chooseMedia}/><small className="form-note">Note: You can upload a maximum of 2 photos at a time. To add more photos, upload them in separate batches. Maximum 6 photos per property.</small></label>{mediaCount>0&&<p className="form-note">{mediaCount} photo{mediaCount===1?"":"s"} ready to upload after the draft is saved.</p>}<label className="consent"><input required type="checkbox" name="declaration" value="accepted" defaultChecked={defaults.declaration==="accepted"}/> I confirm that I am authorised to submit this property and that the information is accurate.</label><CaptchaWidget/>{message&&<div className="form-message error" role="alert"><p>{message}</p>{Object.entries(errors).length>0&&<ul>{Object.entries(errors).map(([field,error])=><li key={field}><button type="button" onClick={()=>formRef.current?.elements.namedItem(field) instanceof HTMLElement&&(formRef.current.elements.namedItem(field) as HTMLElement).focus()}>{error}</button></li>)}</ul>}</div>}<button className="button posting-primary-action" type="submit" disabled={submitting} aria-busy={submitting}>{submitting&&<i className="pending-spinner" aria-hidden="true"/>}{submitting?"Saving property…":isAuthenticated?"Save & Continue to Photos":"Continue to Sign In / Register"}</button><p className="form-note">{isAuthenticated?<><strong>Next:</strong> Review uploaded photos, add more if needed, then select <strong>Submit Your Property</strong> for administrator review.</>:<><strong>Sign-in required:</strong> Your entries and selected photos are kept temporarily in this browser, and you will return to this posting flow after authentication.</>}</p></form>;
+  return <form ref={formRef} className="submission-form property-posting-form" onInput={autosave} onChange={autosave} onSubmit={continuePosting} aria-busy={submitting}><PropertyPostingFields key={initialTransaction} catalog={catalog} defaults={defaults}/><input type="hidden" name="draftKey" value={defaults.draftKey||""}/><label className="wide guest-media-field">Property photos <span>(optional at this step)</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple onChange={chooseMedia}/><small className="form-note">Note: You can upload a maximum of 2 photos at a time. To add more photos, upload them in separate batches. Maximum 6 photos per property.</small></label>{mediaCount>0&&<p className="form-note">{mediaCount} photo{mediaCount===1?"":"s"} ready to upload after the draft is saved.</p>}<label className="consent"><input required type="checkbox" name="declaration" value="accepted" defaultChecked={defaults.declaration==="accepted"}/> I confirm that I am authorised to submit this property and that the information is accurate.</label><CaptchaWidget/>{message&&<div className="form-message error" role="alert"><p>{message}</p>{Object.entries(errors).length>0&&<ul>{Object.entries(errors).map(([field,error])=><li key={field}><button type="button" onClick={()=>formRef.current?.elements.namedItem(field) instanceof HTMLElement&&(formRef.current.elements.namedItem(field) as HTMLElement).focus()}>{error}</button></li>)}</ul>}</div>}<button className="button posting-primary-action" type="submit" disabled={submitting} aria-busy={submitting}>{submitting&&<i className="pending-spinner" aria-hidden="true"/>}{submitting?"Saving property…":isAuthenticated?"Save & Continue to Photos":"Continue to Sign In / Register"}</button><p className="form-note">{isAuthenticated?<><strong>Next:</strong> Review uploaded photos, add more if needed, then select <strong>Submit Your Property</strong> for administrator review.</>:<><strong>Sign-in required:</strong> Your entries and selected photos are kept temporarily in this browser, and you will return to this posting flow after authentication.</>}</p></form>;
 }
 
 export function DashboardPropertyDraftForm({catalog,ownerId,adminContext=false}:{catalog:PropertyCatalogData;ownerId?:string;adminContext?:boolean}){

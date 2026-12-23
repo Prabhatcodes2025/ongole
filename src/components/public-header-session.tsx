@@ -12,8 +12,8 @@ export function PublicHeaderSession(){
   const[account,setAccount]=useState<{name:string;canAccessAdmin:boolean}|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch("/api/auth/context",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"},signal:controller.signal})
-      .then(async response=>response.ok?await response.json() as AuthContext:null)
+    fetch("/api/auth/context?guest=ok",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"},signal:controller.signal})
+      .then(async response=>response.status===200?await response.json() as AuthContext:null)
       .then(context=>{if(typeof context?.display_name==="string"&&context.display_name.trim())setAccount({name:context.display_name,canAccessAdmin:canAccessAdminDashboard(context)})})
       .catch(()=>{});
     return()=>controller.abort();

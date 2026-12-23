@@ -18,6 +18,15 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/api/properties/\\[id\\]/media": [
+      "./node_modules/heic-decode/**/*",
+      "./node_modules/libheif-js/**/*",
+      "./node_modules/.pnpm/heic-decode@*/node_modules/heic-decode/**/*",
+      "./node_modules/.pnpm/heic-decode@*/node_modules/libheif-js",
+      "./node_modules/.pnpm/libheif-js@*/node_modules/libheif-js/**/*",
+    ],
+  },
   // Vercel's hosted optimizer can return 402 when its quota is unavailable.
   // Property media is already resized, compressed and converted to WebP by
   // Sharp, so serve those immutable variants directly instead of introducing
@@ -31,6 +40,12 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{
+      source: "/images/:asset(.*-mobile-v1\\.(?:avif|webp))",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }, {
+      source: "/:asset(ongole-property-logo-162-v1\\.webp|ongole-property-icon-48-v1\\.png)",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }, {
       source: "/(.*)",
       headers: [
         { key: "Content-Security-Policy", value: contentSecurityPolicy },

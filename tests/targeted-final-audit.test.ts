@@ -33,7 +33,7 @@ test("property details are validated by transaction and property type",()=>{
 test("approved homepage, Contact and NRI content is present without physical-office claims",async()=>{
   const[home,hero,contact,nri,layout,site]=await Promise.all([read("../app/page.tsx"),read("../src/components/hero-slider.tsx"),read("../src/components/public/contact-page.tsx"),read("../app/nri-services-ongole/page.tsx"),read("../app/layout.tsx"),read("../src/config/site.ts")]);
   assert.match(home,/Ongole Real Estate \| Trusted Real Estate Agents in Ongole/);assert.match(hero,/Ongole Real Estate &amp; Trusted Property Agents Since 2002/);assert.match(hero,/Buy, Sell &amp; Rent Plots, Houses and Commercial Properties in Ongole/);assert.match(hero,/real-estate-agents-in-ongole-ongoleproperty\.webp/);
-  assert.match(contact,/Talk to Ongole &amp; Prakasam District Property Professionals/);assert.match(contact,/variant="contact"/);assert.match(nri,/ongoleproperty-nri-property-services-process\.png/);assert.match(nri,/variant="nri"/);assert.doesNotMatch(layout,/PostalAddress|streetAddress/);assert.doesNotMatch(site,/4th Lane|Bhagya Nagar/);
+  assert.match(contact,/Talk to Ongole &amp; Prakasam District Property Professionals/);assert.match(contact,/variant="contact"/);assert.match(nri,/ongoleproperty-nri-property-services-process\.webp/);assert.match(nri,/variant="nri"/);assert.doesNotMatch(layout,/PostalAddress|streetAddress/);assert.doesNotMatch(site,/4th Lane|Bhagya Nagar/);
 });
 
 test("targeted non-Home corrections use the final About image and protected enquiry persistence",async()=>{

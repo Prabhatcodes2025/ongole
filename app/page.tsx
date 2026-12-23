@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BadgeCheck, Building2, MapPinned, Network, SearchCheck, UserRoundCheck } from "lucide-react";
 import { AdSlot } from "@/src/components/ad-slot";
 import { HeroSlider } from "@/src/components/hero-slider";
+import { HeroPhotoPreload } from "@/src/components/hero-photo";
 import { PropertyCard } from "@/src/components/property-card";
 import { EmptyState } from "@/src/components/public-states";
 import { SectionHeading } from "@/src/components/section-heading";
@@ -32,6 +33,7 @@ export default async function Home(){const [featured,catalog,scrollingAd,heroAd,
     </Link>
   </aside>
 
+  <HeroPhotoPreload src="/images/real-estate-agents-in-ongole-ongoleproperty.webp"/>
   <HeroSlider catalog={catalog}/>
   {heroAd&&<div className="shell"><AdSlot title={heroAd.title} image={heroAd.image} alt={heroAd.alt} href={heroAd.href} className="ad-hero"/></div>}
   <section className="section home-latest section-tinted"><div className="shell"><SectionHeading eyebrow="Carefully reviewed" title="Featured and latest properties" action={<Link className="arrow-link" href="/properties">View all properties →</Link>}/>{featured.length?<div className="property-grid">{featured.map((property)=><PropertyCard key={property.id} property={property}/>)}</div>:<EmptyState title="No public properties yet" message="Approved listings will appear here as soon as they are published."/>}</div></section>

@@ -5,23 +5,15 @@ import { createSupabaseServerClient } from "@/src/lib/supabase/server";
 import { checkRateLimit } from "@/src/lib/security/rate-limit";
 import { requestIp } from "@/src/lib/request";
 import { canManagePropertyMedia } from "@/src/lib/properties/media-authorization";
+import { handleStagedPropertyUpload } from "@/src/lib/images/staged-property-upload";
 import {
   processPropertyImage,
   PROPERTY_IMAGE,
   PropertyImageError,
 } from "@/src/lib/images/property-image";
 
-const ALLOWED_INPUT_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-const FORMAT_BY_MIME = {
-  "image/jpeg": "jpeg",
-  "image/png": "png",
-  "image/webp": "webp",
-} as const;
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 function dashboardUrl(
   request: NextRequest,
@@ -91,10 +83,11 @@ export async function POST(
   const { id } = await params;
 
   const isPg = request.nextUrl.searchParams.get("context") === "pg";
+  const staged = request.headers.get("content-type")?.split(";")[0] === "application/json";
 
   const rate = await checkRateLimit(
     `upload:${requestIp(request)}`,
-    20,
+    staged ? 80 : 20,
     60 * 60_000
   );
 
@@ -223,7 +216,44 @@ export async function POST(
     );
   }
 
-  const form = await request.formData();
+  if (staged) {
+    const destination = dashboardUrl(request, id, "uploaded");
+    return handleStagedPropertyUpload({
+      request, actor: auth.user.id, propertyId: id, pg: isPg,
+      successUrl: `${destination.pathname}${destination.search}`,
+      onSaved: async (ticket) => {
+        const audit = await supabase.rpc("record_audit_event", {
+          event_action: "media.upload", event_type: "property_media", event_reference: id,
+          event_new: { media_ids: [ticket], count: 1, context: isPg ? "pg" : "property" },
+        });
+        if (audit.error) console.warn("Staged property image audit unavailable");
+      },
+    });
+  }
+
+  const maxBodyBytes = 4_000_000;
+  if (!request.body || Number(request.headers.get("content-length")) > maxBodyBytes) {
+    return mediaResponse(request, id, "invalid", 413, "The photo batch is too large. Select fewer photos.");
+  }
+  let form: FormData;
+  let receivedBytes = 0;
+  try {
+    const stream = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        receivedBytes += chunk.byteLength;
+        if (receivedBytes > maxBodyBytes) {
+          controller.error(new Error("Upload limit exceeded"));
+        } else {
+          controller.enqueue(chunk);
+        }
+      },
+    }));
+    form = await new Response(stream, {
+      headers: { "content-type": request.headers.get("content-type") || "" },
+    }).formData();
+  } catch {
+    return mediaResponse(request, id, "invalid", 400, "The upload was too large or could not be read.");
+  }
 
   const files = form
     .getAll("image")
@@ -237,18 +267,20 @@ export async function POST(
     files.length > 6 ||
     files.some(
       (file) =>
-        file.size > PROPERTY_IMAGE.maxSourceBytes ||
-        !ALLOWED_INPUT_TYPES.has(file.type)
+        file.size > PROPERTY_IMAGE.maxSourceBytes
     )
   ) {
     return mediaResponse(request, id, "invalid", 400);
   }
 
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from("property_media")
     .select("id", { count: "exact", head: true })
     .eq("property_id", id)
     .eq("media_type", "image");
+  if (countError || count === null) {
+    return mediaResponse(request, id, "record-failed", 503, "Photo availability could not be checked. Please retry.");
+  }
 
   const limit = 6;
 
@@ -258,6 +290,7 @@ export async function POST(
 
   const storedPaths: string[] = [];
   const storedIds: string[] = [];
+  const records: Record<string, unknown>[] = [];
   let stage: "processing" | "storage" | "record" = "processing";
 
   try {
@@ -265,23 +298,21 @@ export async function POST(
       stage = "processing";
       const source = Buffer.from(await file.arrayBuffer());
       const image = await processPropertyImage(source);
-      if (image.source.format !== FORMAT_BY_MIME[file.type as keyof typeof FORMAT_BY_MIME]) {
-        throw new PropertyImageError("Declared image type does not match decoded content.");
-      }
       const processed = image.display.data;
       const card = image.card.data;
       const thumbnail = image.thumbnail.data;
 
       const mediaId = crypto.randomUUID();
 
+      const version = `v${PROPERTY_IMAGE.processingVersion}`;
       const path =
-        `${auth.user.id}/${id}/${mediaId}.webp`;
+        `${auth.user.id}/${id}/${mediaId}-${version}-display.webp`;
 
       const thumbnailPath =
-        `${auth.user.id}/${id}/${mediaId}-thumb.webp`;
+        `${auth.user.id}/${id}/${mediaId}-${version}-thumb.webp`;
 
       const cardPath =
-        `${auth.user.id}/${id}/${mediaId}-card.webp`;
+        `${auth.user.id}/${id}/${mediaId}-${version}-card.webp`;
 
       // Upload display image.
       stage = "storage";
@@ -330,11 +361,7 @@ export async function POST(
 
       storedPaths.push(thumbnailPath);
 
-      // Save image information.
-      stage = "record";
-      const { error: recordError } = await supabase
-        .from("property_media")
-        .insert({
+      records.push({
           id: mediaId,
           property_id: id,
           storage_path: path,
@@ -347,6 +374,13 @@ export async function POST(
           is_cover: (count ?? 0) === 0 && index === 0,
           sort_order: (count ?? 0) + index,
           variants: {
+            processing_version: PROPERTY_IMAGE.processingVersion,
+            watermark_version: PROPERTY_IMAGE.watermarkVersion,
+            source: {
+              format: image.source.format,
+              width: image.source.width,
+              height: image.source.height,
+            },
             display: {
               path,
               width: image.display.width,
@@ -371,12 +405,12 @@ export async function POST(
           },
         });
 
-      if (recordError) {
-        throw recordError;
-      }
-
       storedIds.push(mediaId);
     }
+
+    stage = "record";
+    const { error: recordError } = await supabase.from("property_media").insert(records);
+    if (recordError) throw recordError;
 
     await supabase.rpc("record_audit_event", {
       event_action: "media.upload",
@@ -387,26 +421,26 @@ export async function POST(
         count: storedIds.length,
         context: isPg ? "pg" : "property",
       },
-    });
+    }).then(undefined, () => console.warn("Property image upload audit unavailable"));
 
     return mediaResponse(request, id, "uploaded");
   } catch (error) {
-    if (storedPaths.length) {
+    // A transport failure can leave a committed batch. Preserve objects whenever
+    // the database cannot confirm that no references were saved.
+    let canCleanUp = stage !== "record";
+    if (!canCleanUp && storedIds.length) {
+      const verification = await supabase.from("property_media").select("id").in("id", storedIds);
+      canCleanUp = !verification.error && verification.data?.length === 0;
+    }
+    if (canCleanUp && storedPaths.length) {
       await supabase.storage
         .from("property-media")
         .remove(storedPaths);
     }
 
-    if (storedIds.length) {
-      await supabase
-        .from("property_media")
-        .delete()
-        .in("id", storedIds);
-    }
-
     console.error("Property image processing failed", {
       propertyId: id,
-      error,
+      stage,
     });
 
     if (error instanceof PropertyImageError) {
@@ -415,9 +449,9 @@ export async function POST(
 
     const result = stage === "storage" ? "storage-failed" : stage === "record" ? "record-failed" : "failed";
     const message = stage === "storage"
-      ? "The processed image could not be uploaded to storage. No partial upload was kept."
+      ? "The processed image could not be uploaded to storage. Please retry."
       : stage === "record"
-        ? "The image was uploaded but its media record could not be saved. The upload was rolled back."
+        ? "The upload could not be confirmed. Refresh the listing before retrying."
         : "The image could not be processed or saved. No existing images were changed.";
     return mediaResponse(request, id, result, 500, message);
   }

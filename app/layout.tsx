@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   openGraph: { type: "website", locale: "en_IN", siteName: siteConfig.name, title: "OngoleProperty.com", description: siteConfig.description, url: "/", images:[{url:"/ongole-property-logo.png",width:1024,height:1024,alt:siteConfig.name}] },
   twitter: { card: "summary_large_image", title: siteConfig.name, description: siteConfig.description, images:["/ongole-property-logo.png"] },
-  icons: { icon: "/ongole-property-logo.png" },
+  icons: { icon: { url: "/ongole-property-icon-48-v1.png", sizes: "48x48", type: "image/png" } },
   verification: { google:process.env.GOOGLE_SITE_VERIFICATION||undefined, other:process.env.BING_SITE_VERIFICATION?{"msvalidate.01":[process.env.BING_SITE_VERIFICATION]}:undefined },
 };
 

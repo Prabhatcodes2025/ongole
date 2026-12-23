@@ -4,9 +4,12 @@ export type AreaUnit = "gadi" | "sq_ft" | "sq_yd" | "sq_m" | "acre" | "cent" | "
 export type PropertyMedia = {
   id: string;
   url: string;
+  thumbnailUrl?: string;
   alt: string;
   width?: number;
   height?: number;
+  thumbnailWidth?: number;
+  thumbnailHeight?: number;
   isCover: boolean;
 };
 

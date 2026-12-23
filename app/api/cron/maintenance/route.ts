@@ -5,6 +5,7 @@ import {processLegacyOutbox,processNotificationDeliveries,logQueueResult} from "
 import {logEvent} from "@/src/lib/observability/logger";
 import {createSupabaseServiceClient} from "@/src/lib/supabase/service";
 import {processPushQueue} from "@/src/lib/property-alerts/dispatch";
+import {cleanExpiredPropertyUploads} from "@/src/lib/images/staged-property-upload";
 
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -47,6 +48,7 @@ export async function GET(request:NextRequest){
     const deliveries=await processNotificationDeliveries(service);
     const outbox=await processLegacyOutbox(service);
     const push=await processPushQueue(service);
+    await cleanExpiredPropertyUploads(service).catch(()=>logEvent("warn","cron.photo_cleanup_failed",{requestId}));
     logQueueResult("notification_deliveries",deliveries,requestId);
     logQueueResult("notification_outbox",outbox,requestId);
     logEvent("info","cron.maintenance_completed",{requestId,expiryNotifications:expiry.data,expiredProperties:liveExpiry.data,expiredPromotions:promotions.data,analyticsRows:analytics.data});

@@ -30,7 +30,7 @@ test("uploads assign the first image as cover for property and PG and report pip
   const route=await read("../app/api/properties/[id]/media/route.ts");
   assert.match(route,/is_cover: \(count \?\? 0\) === 0 && index === 0/);
   assert.doesNotMatch(route,/is_cover:\s*!isPg/);
-  for(const marker of ["processing-failed","storage-failed","record-failed","No partial upload was kept","rolled back"]){
+  for(const marker of ["processing-failed","storage-failed","record-failed","insert\\(records\\)","verification.data"]){
     assert.match(route,new RegExp(marker));
   }
 });

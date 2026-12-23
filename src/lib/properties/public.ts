@@ -3,7 +3,7 @@ import { convertArea } from "@/src/lib/area-conversion";
 import { createPublicSupabaseClient } from "@/src/lib/supabase/public";
 import {createSupabaseServiceClient} from "@/src/lib/supabase/service";
 import {propertyPublicRecordIsSafe} from "@/src/lib/properties/validation";
-import {mediaVariantPath} from "@/src/lib/images/media-variant";
+import {mediaVariant} from "@/src/lib/images/media-variant";
 import {logEvent} from "@/src/lib/observability/logger";
 import type { AreaUnit, PropertyFilters, PropertyListResult, PropertyMedia, PublicProperty } from "@/src/types/property";
 
@@ -19,7 +19,7 @@ async function getPgPropertyIds() {
   if(!service)return null;
   const ids=new Set<string>();
   for(let from=0;;from+=1000){
-    const{data,error}=await service.from("pg_listings").select("property_id").range(from,from+999);
+    const{data,error}=await service.from("pg_listings").select("property_id").order("property_id").range(from,from+999);
     if(error)return null;
     const rows=data||[];for(const row of rows)ids.add(String(row.property_id));
     if(rows.length<1000)break;
@@ -34,11 +34,16 @@ async function hydrateMedia(rows: Row[],variant:"display"|"card"|"thumbnail") {
   const ids=rows.map((row)=>String(row.id));
   const { data: mediaRows } = await service.from("property_media").select("id,property_id,storage_path,variants,alt_text,width,height,is_cover,sort_order,processing_status,media_type").in("property_id",ids).eq("processing_status", "ready").eq("media_type", "image").order("is_cover", { ascending:false }).order("sort_order", { ascending:true });
   const grouped=new Map<string,Row[]>();
-  for(const item of (mediaRows||[]) as Row[]){const id=String(item.property_id);const group=grouped.get(id)||[];if(group.length<6){group.push(item);grouped.set(id,group)}}
+  const limit = variant === "display" ? 6 : 1;
+  for(const item of (mediaRows||[]) as Row[]){const id=String(item.property_id);const group=grouped.get(id)||[];if(group.length<limit){group.push(item);grouped.set(id,group)}}
   const ready=[...grouped.values()].flat();if(!ready.length)return result;
-  const paths=ready.map((item)=>mediaVariantPath({storage_path:String(item.storage_path),variants:item.variants},variant));
+  const primary=ready.map((item)=>mediaVariant({storage_path:String(item.storage_path),variants:item.variants},variant));
+  const thumbnails=ready.map((item)=>mediaVariant({storage_path:String(item.storage_path),variants:item.variants},"thumbnail"));
+  const paths = [...new Set([...primary,...thumbnails].map((item)=>item.path))];
   const { data } = await service.storage.from("property-media").createSignedUrls(paths, 60 * 60);
-  ready.forEach((item,index)=>{const url=data?.[index]?.signedUrl;if(!url)return;const id=String(item.property_id);const row=rows.find((candidate)=>String(candidate.id)===id);const group=result.get(id)||[];group.push({id:String(item.id),url,alt:String(item.alt_text||row?.title||"Property image"),width:Number(item.width)||undefined,height:Number(item.height)||undefined,isCover:Boolean(item.is_cover)});result.set(id,group)});return result;
+  const urls = new Map(paths.map((path,index)=>[path,data?.[index]?.signedUrl]));
+  const titles = new Map(rows.map((row)=>[String(row.id),row.title]));
+  ready.forEach((item,index)=>{const url=urls.get(primary[index].path);if(!url)return;const thumbnailUrl=urls.get(thumbnails[index].path);const id=String(item.property_id);const group=result.get(id)||[];group.push({id:String(item.id),url,thumbnailUrl:thumbnailUrl||url,alt:String(item.alt_text||titles.get(id)||"Property image"),width:primary[index].width||Number(item.width)||undefined,height:primary[index].height||Number(item.height)||undefined,thumbnailWidth:thumbnails[index].width,thumbnailHeight:thumbnails[index].height,isCover:Boolean(item.is_cover)});result.set(id,group)});return result;
 }
 
 function mapRow(row: Row, media:PropertyMedia[]=[]): PublicProperty {
@@ -74,7 +79,6 @@ export function sortProperties(properties: PublicProperty[], sort: PropertyFilte
 export async function listPublicProperties(filters: PropertyFilters): Promise<PropertyListResult> {
   const supabase = createPublicSupabaseClient();
   if (!supabase) { const filtered = sortProperties(filterDemo(demoProperties, filters), filters.sort); const page=Math.min(filters.page,Math.max(1,Math.ceil(filtered.length/filters.pageSize)));const start = (page - 1) * filters.pageSize; return { properties: filtered.slice(start, start + filters.pageSize), total: filtered.length, page, pageSize: filters.pageSize, source: "demo" }; }
-  const pgPropertyIds=await getPgPropertyIds();if(!pgPropertyIds)return{properties:[],total:0,page:1,pageSize:filters.pageSize,source:"supabase",error:"Properties are temporarily unavailable."};
   const buildQuery=()=>{let query = supabase.from("properties").select(SELECT).in("status", ["published","expired"]).is("deleted_at", null);
   if (filters.purpose) query = filters.purpose==="rent"?query.in("transaction_type",["rent","lease"]):query.eq("transaction_type", filters.purpose);
   if (filters.category) query = query.contains("public_details", { category: filters.category });
@@ -99,10 +103,36 @@ export async function listPublicProperties(filters: PropertyFilters): Promise<Pr
   if (filters.availableOnly) query=query.or("public_details->>availability.eq.available,public_details->>availability.is.null");
   if (filters.amenities?.length) query = query.contains("public_details", { amenities: filters.amenities });
   const sortMap: Record<PropertyFilters["sort"], [string, boolean]> = { newest:["published_at",false], oldest:["published_at",true], "price-asc":["price_inr",true], "price-desc":["price_inr",false], "area-asc":["area_sq_ft",true], "area-desc":["area_sq_ft",false] };
-  const [column, ascending] = sortMap[filters.sort];return query.order("is_pinned", { ascending:false }).order(column, { ascending, nullsFirst: false })};
-  const rows:Row[]=[];for(let from=0;;from+=1000){const{data,error}=await buildQuery().range(from,from+999);if(error)return{properties:[],total:0,page:1,pageSize:filters.pageSize,source:"supabase",error:"Properties are temporarily unavailable."};const batch=(data||[])as Row[];rows.push(...batch);if(batch.length<1000)break}
+  const [column, ascending] = sortMap[filters.sort];return query.order("is_pinned", { ascending:false }).order(column, { ascending, nullsFirst: false }).order("id")};
+  const fetchRows = async () => {
+    const rows: Row[] = [];
+    for (let from=0;;from+=1000) {
+      const {data,error}=await buildQuery().range(from,from+999);
+      if(error) return null;
+      const batch=(data||[]) as Row[];
+      rows.push(...batch);
+      if(batch.length<1000) return rows;
+    }
+  };
+  const started = performance.now();
+  const timed = async <T,>(work: Promise<T>) => {
+    const data = await work;
+    return {data, ms: Math.round(performance.now() - started)};
+  };
+  const [pgQuery, propertyQuery] = await Promise.all([timed(getPgPropertyIds()), timed(fetchRows())]);
+  const {data:pgPropertyIds} = pgQuery;
+  const {data:rows} = propertyQuery;
+  if(!pgPropertyIds || !rows)return{properties:[],total:0,page:1,pageSize:filters.pageSize,source:"supabase",error:"Properties are temporarily unavailable."};
   const renderableRows=rows.filter((row)=>!pgPropertyIds.has(String(row.id))&&propertyPublicRecordIsSafe(String(row.title||""),String(row.description||"")));const total=renderableRows.length;const page=Math.min(filters.page,Math.max(1,Math.ceil(total/filters.pageSize)));const start=(page-1)*filters.pageSize;
-  return { properties: await mapRows(renderableRows.slice(start,start+filters.pageSize)), total, page, pageSize: filters.pageSize, source: "supabase" };
+  const hydrationStart = performance.now();
+  const properties = await mapRows(renderableRows.slice(start,start+filters.pageSize));
+  if (performance.now() - started > 1000) {
+    logEvent("info", "public.property_listing_slow", {
+      purpose: filters.purpose || "all", pgClassificationMs: pgQuery.ms, listingsMs: propertyQuery.ms,
+      mediaMs: Math.round(performance.now() - hydrationStart), checkedRows: rows.length, returned: properties.length,
+    });
+  }
+  return { properties, total, page, pageSize: filters.pageSize, source: "supabase" };
 }
 
 export async function getFeaturedProperties(limit = 6) { return (await listPublicProperties({ sort:"newest", page:1, pageSize:limit })).properties.slice(0, limit); }

@@ -41,18 +41,17 @@ test("owner photo management is visible and the final action submits for review"
   assert.match(list,/createSignedUrls/);
   assert.match(list,/dashboard-property-thumb/);
   for(const marker of ["processPropertyImage(source)","processing_status: \"ready\"","storedPaths","storedIds"])assert.ok(upload.includes(marker),marker);
-  for(const marker of ["width: 1200, height: 800","width: 600, height: 400","www.ongoleproperty.com , call : 7788998459","position: \"attention\"","PROPERTY_WATERMARK_TEXT"])assert.ok(processor.includes(marker),marker);
+  for(const marker of ["width: 1600","width: 600","www.ongoleproperty.com , call : 7788998459","withoutEnlargement: true","PROPERTY_WATERMARK_TEXT"])assert.ok(processor.includes(marker),marker);
   assert.match(upload,/context: isPg \? "pg" : "property"/);
 });
 
-test("media upload uses multipart POST without navigating to the POST-only API",async()=>{
+test("photo forms use staged uploads without navigating to the POST-only API",async()=>{
   const[workflow,detail,upload]=await Promise.all([
     read("../src/components/property-posting-workflow.tsx"),read("../app/dashboard/properties/[id]/page.tsx"),read("../app/api/properties/[id]/media/route.ts"),
   ]);
-  assert.match(workflow,/fetch\(`\/api\/properties\/\$\{propertyId\}\/media\$\{admin\?"\?returnTo=admin":""\}`,\{method:"POST",headers:\{accept:"application\/json"\},body,redirect:"error"\}\)/);
+  assert.match(workflow,/await uploadPropertyPhotos\(/);
   assert.doesNotMatch(workflow,/upload\.url|window\.location\.assign\(`?\/api\/properties\/\$\{[^}]+\}\/media/);
-  assert.match(detail,/<form className="media-upload" action=\{`\/api\/properties\/\$\{id\}\/media`\} method="post" encType="multipart\/form-data">/);
-  assert.match(detail,/<button className="button secondary" type="submit">Upload Property Photos<\/button>/);
+  assert.match(detail,/<PropertyPhotoUploadForm.*button="Upload Property Photos"/);
   assert.match(upload,/export async function POST/);
   assert.doesNotMatch(upload,/export async function GET/);
   assert.match(upload,/request\.headers\.get\("accept"\)\?\.includes\("application\/json"\)/);
@@ -63,12 +62,12 @@ test("media upload uses multipart POST without navigating to the POST-only API",
   assert.match(upload,/mediaResponse\(request, id, result, 500, message\)/);
 });
 
-test("property photo selectors explain the two-photo batch guidance",async()=>{
+test("photo selectors explain their limits",async()=>{
   const[workflow,detail]=await Promise.all([
-    read("../src/components/property-posting-workflow.tsx"),read("../app/dashboard/properties/[id]/page.tsx"),
+    read("../src/components/property-posting-workflow.tsx"),read("../src/components/property-photo-upload-form.tsx"),
   ]);
   const note="Note: You can upload a maximum of 2 photos at a time. To add more photos, upload them in separate batches. Maximum 6 photos per property.";
-  for(const source of [workflow,detail])assert.ok(source.includes(note));
+  assert.ok(workflow.includes(note));
   assert.match(workflow,/type="file"[^>]*\/><small className="form-note">Note: You can upload a maximum of 2 photos at a time\./);
-  assert.match(detail,/type="file"[^>]*\/><\/label><p className="form-note">Note: You can upload a maximum of 2 photos at a time\./);
+  assert.match(detail,/15 MiB each\. Up to six photos per property/);
 });

@@ -23,7 +23,7 @@ test("approved About, Contact and navigation content replaces legacy public copy
 
 test("NRI page is canonical, uses supplied imagery, structured data and approved workflow",async()=>{
   const[page,pricing,sitemap]=await Promise.all([read("../app/nri-services-ongole/page.tsx"),read("../app/pricing/page.tsx"),read("../app/sitemap.ts")]);
-  for(const marker of ["nri-family-consultation.webp","property-tracing-survey.webp","ongoleproperty-nri-property-services-process.png","Exclusive Property Tracing","FAQPage","siteConfig.nriEmail","variant=\"nri\""])assert.match(page,new RegExp(marker.replace(".","\\.")));
+  for(const marker of ["nri-family-consultation.webp","property-tracing-survey.webp","ongoleproperty-nri-property-services-process.webp","Exclusive Property Tracing","FAQPage","siteConfig.nriEmail","variant=\"nri\""])assert.match(page,new RegExp(marker.replace(".","\\.")));
   assert.doesNotMatch(page,/15–20 working days|fixed timeline|guaranteed tracing/i);
   assert.match(page,/canonical:\s*"\/nri-services-ongole"/);
   assert.match(pricing,/permanentRedirect\("\/nri-services-ongole"\)/);
